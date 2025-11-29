@@ -1,0 +1,84 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+const userSchema = new mongoose.Schema(
+    {
+        name: {
+            type: String,
+            required: [true, 'Please provide a name'],
+            trim: true,
+            maxlength: [100, 'Name cannot be more than 100 characters'],
+        },
+        email: {
+            type: String,
+            required: [true, 'Please provide an email'],
+            unique: true,
+            lowercase: true,
+            trim: true,
+            match: [
+                /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+                'Please provide a valid email',
+            ],
+        },
+        password: {
+            type: String,
+            required: [true, 'Please provide a password'],
+            minlength: [6, 'Password must be at least 6 characters'],
+            select: false, // Don't include password in queries by default
+        },
+        role: {
+            type: String,
+            enum: {
+                values: ['admin', 'student'],
+                message: 'Role must be either admin or student',
+            },
+            default: 'student',
+        },
+        borrowHistory: [
+            {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'Book',
+            },
+        ],
+    },
+    {
+        timestamps: true,
+    }
+);
+
+// Hash password before saving
+userSchema.pre('save', async function (next) {
+    // Only hash if password is modified
+    if (!this.isModified('password')) {
+        return next();
+    }
+
+    try {
+        const salt = await bcrypt.genSalt(10);
+        this.password = await bcrypt.hash(this.password, salt);
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
+
+// Method to compare passwords
+userSchema.methods.comparePassword = async function (candidatePassword) {
+    try {
+        return await bcrypt.compare(candidatePassword, this.password);
+    } catch (error) {
+        throw new Error('Password comparison failed');
+    }
+};
+
+// Method to get user object without sensitive data
+userSchema.methods.toJSON = function () {
+    const userObject = this.toObject();
+    delete userObject.password;
+    delete userObject.__v;
+    return userObject;
+};
+
+const User = mongoose.model('User', userSchema);
+
+export default User;
